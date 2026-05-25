@@ -25,4 +25,11 @@ public interface ElectionRepository extends JpaRepository<Election, Long> {
     List<Election> findElectionsThatShouldBeClosed();
     
     boolean existsByTitleAndState(String title, ElectionState state);
+    
+    // ✅ ADD THIS METHOD for threshold support
+    @Query("SELECT e FROM Election e WHERE e.state IN :states")
+    List<Election> findByStateIn(@Param("states") List<ElectionState> states);
+    
+    // ✅ EXISTING method (keep as is)
+    List<Election> findByStateOrderByCreatedAtDesc(ElectionState state);
 }

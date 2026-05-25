@@ -18,6 +18,10 @@ public class BlindSignatureUtil {
         this.random = new SecureRandom();
     }
 
+    public BigInteger getPrivateKey() {
+        return d;
+    }
+
     // ✅ FIXED: Use cryptographic hash for token message
     public BigInteger createSecureTokenMessage(Long electionId, String sessionId) {
         try {
@@ -33,8 +37,19 @@ public class BlindSignatureUtil {
             
             // Ensure the hash is within the RSA modulus range
             BigInteger message = new BigInteger(1, hash);
+            
+            // 🔥 FIX: Make sure message is not 0 and is within valid range
+            if (message.equals(BigInteger.ZERO)) {
+                // If message is 0, add 1 (safe since 1^d mod n = 1)
+                message = BigInteger.ONE;
+            }
+            
             if (message.compareTo(n) >= 0) {
                 message = message.mod(n);
+                // If mod results in 0, use 1 instead
+                if (message.equals(BigInteger.ZERO)) {
+                    message = BigInteger.ONE;
+                }
             }
             
             return message;
@@ -52,6 +67,10 @@ public class BlindSignatureUtil {
                 throw new IllegalArgumentException("Message and blinding factor cannot be null");
             }
             
+            if (message.compareTo(BigInteger.ZERO) == 0) {
+                throw new IllegalArgumentException("Message cannot be zero");
+            }
+            
             if (message.compareTo(n) >= 0) {
                 throw new IllegalArgumentException("Message must be less than modulus n");
             }
@@ -59,6 +78,11 @@ public class BlindSignatureUtil {
             // blinding: message * r^e mod n
             BigInteger r_e = r.modPow(e, n);
             BigInteger blinded = message.multiply(r_e).mod(n);
+            
+            // 🔥 FIX: Ensure blinded message is not 0
+            if (blinded.equals(BigInteger.ZERO)) {
+                throw new RuntimeException("Blinded message resulted in zero - retry with different r");
+            }
             
             return blinded;
             
@@ -70,17 +94,34 @@ public class BlindSignatureUtil {
     // Server-side: Sign blinded message
     public BigInteger signBlinded(BigInteger blindedMessage) {
         try {
-            // Validate input
+            // 🔥 FIX: ADD EXTENSIVE VALIDATION
             if (blindedMessage == null) {
                 throw new IllegalArgumentException("Blinded message cannot be null");
+            }
+            
+            if (blindedMessage.equals(BigInteger.ZERO)) {
+                throw new IllegalArgumentException("Blinded message cannot be zero");
             }
             
             if (blindedMessage.compareTo(n) >= 0) {
                 throw new IllegalArgumentException("Blinded message must be less than modulus n");
             }
             
+            if (blindedMessage.equals(BigInteger.ONE)) {
+                throw new IllegalArgumentException("Blinded message cannot be 1");
+            }
+            
             // sign: (blinded_message)^d mod n
             BigInteger signature = blindedMessage.modPow(d, n);
+            
+            // 🔥 FIX: Validate signature is not 0
+            if (signature.equals(BigInteger.ZERO)) {
+                throw new RuntimeException("Signature resulted in zero - cryptographic error");
+            }
+            
+            // Debug logging
+            System.out.println("DEBUG - BlindSigning: blindedMessage=" + blindedMessage.toString().substring(0, Math.min(20, blindedMessage.toString().length())) + "...");
+            System.out.println("DEBUG - BlindSigning: signature=" + signature.toString().substring(0, Math.min(20, signature.toString().length())) + "...");
             
             return signature;
             
@@ -95,6 +136,16 @@ public class BlindSignatureUtil {
             // Validate inputs
             if (blindedSignature == null || r == null) {
                 throw new IllegalArgumentException("Signature and blinding factor cannot be null");
+            }
+            
+            // 🔥 FIX: Check for zero signature
+            if (blindedSignature.equals(BigInteger.ZERO)) {
+                throw new IllegalArgumentException("Blinded signature cannot be zero");
+            }
+            
+            // Check if r is coprime with n
+            if (!r.gcd(n).equals(BigInteger.ONE)) {
+                throw new ArithmeticException("Blinding factor is not coprime with modulus");
             }
             
             // unblind: blinded_signature / r mod n
@@ -164,6 +215,15 @@ public class BlindSignatureUtil {
         }
         
         BigInteger d = e.modInverse(phi);
+        
+        // 🔥 FIX: Validate keys
+        if (d.equals(BigInteger.ZERO)) {
+            throw new RuntimeException("Private key generation failed");
+        }
+        
+        System.out.println("DEBUG - Key generation successful:");
+        System.out.println("  Modulus (n) bit length: " + n.bitLength());
+        System.out.println("  Public exponent (e): " + e);
         
         return new BlindSignatureUtil(n, d, e);
     }

@@ -48,9 +48,7 @@ public class SecurityConfig {
                   "/api/auth/**", 
                   "/api/test/**", 
                   "/api/elections/public-key",
-                  "/api/registration/verify-identity",
-                  "/api/registration/issue-token",
-                  "/api/registration/validate-token",
+                  "/api/registration/**",
                   "/api/kyc/**",
                   "/api/token/**",
                   "/api/hsm/health",
@@ -63,6 +61,13 @@ public class SecurityConfig {
                 .requestMatchers("/api/secure-votes").hasRole("VOTER")
                 .requestMatchers("/api/elections/{id}/open").hasAnyRole("ADMIN", "ELECTION_OFFICER")
                 .requestMatchers("/api/elections/{id}/close").hasAnyRole("ADMIN", "ELECTION_OFFICER")
+                // In filterChain method, add these requestMatchers:
+                .requestMatchers("/api/trustee/**").hasRole("TRUSTEE")
+                .requestMatchers("/api/threshold/trustee/**").hasRole("TRUSTEE")
+                .requestMatchers("/api/threshold/status").hasAnyRole("ADMIN", "ELECTION_OFFICER", "TRUSTEE")
+                .requestMatchers("/api/threshold/verify-share").hasRole("TRUSTEE")
+                // In filterChain method, add this line:
+                .requestMatchers("/api/trustee-management/**").hasAnyRole("ADMIN", "ELECTION_OFFICER")
                 .anyRequest().authenticated()
             )
             .sessionManagement(sess -> sess.sessionCreationPolicy(SessionCreationPolicy.STATELESS))

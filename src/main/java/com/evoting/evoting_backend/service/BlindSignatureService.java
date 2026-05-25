@@ -1,3 +1,4 @@
+// BlindSignatureService.java
 package com.evoting.evoting_backend.service;
 
 import com.evoting.evoting_backend.crypto.BlindSignatureUtil;
@@ -28,33 +29,28 @@ public class BlindSignatureService {
     
     @PostConstruct
     public void init() {
-        try {
-            // Initialize HSM key
-            String publicKey = hsmService.generateHSMKeyPair(hsmKeyId);
-            System.out.println("HSM Key initialized. Public key: " + publicKey.substring(0, 50) + "...");
-            
-            // Initialize with secure keys (using HSM for production)
-            this.blindSignatureUtil = BlindSignatureUtil.generateKeys(2048);
-            
-            // Store private key components in HSM (simulated)
-            String privateKeyData = "MODULUS:" + blindSignatureUtil.getModulus() + 
-                                   ":EXPONENT:" + blindSignatureUtil.getPublicExponent() + 
-                                   ":TIMESTAMP:" + System.currentTimeMillis();
-            hsmService.storeSensitiveData("blind_private_key", privateKeyData);
-            
-            System.out.println("BlindSignatureService initialized with HSM integration");
-            System.out.println("HSM Health: " + (hsmService.healthCheck() ? "HEALTHY" : "DEGRADED"));
-            
-        } catch (Exception e) {
-            System.err.println("HSM initialization failed: " + e.getMessage());
-            // Fallback to software-only mode
-            this.blindSignatureUtil = BlindSignatureUtil.generateKeys(2048);
-            System.out.println("Fallback to software-only blind signature mode");
-        }
+    try {
+        // Generate RSA keypair ONCE using HSM
+        BlindSignatureUtil util = BlindSignatureUtil.generateKeys(2048);
+
+        this.blindSignatureUtil = util;
+
+        // Store private key securely (simulation)
+        hsmService.storeSensitiveData(
+            "blind_private_key",
+            util.getPrivateKey().toString()
+        );
+
+        System.out.println("BlindSignatureService initialized with SINGLE RSA keypair");
+
+    } catch (Exception e) {
+        throw new RuntimeException("BlindSignatureService initialization failed", e);
     }
+    }
+
     
     /**
-     * ✅ Start blind signing session with enhanced security
+     * Start blind signing session
      */
     public BlindSignSession startBlindSignSession(Long voterIdentityId, Long electionId) {
         // Check for existing active session
@@ -69,7 +65,7 @@ public class BlindSignatureService {
         session.setVoterIdentityId(voterIdentityId);
         session.setElectionId(electionId);
         session.setCreatedAt(LocalDateTime.now());
-        session.setExpiresAt(LocalDateTime.now().plusMinutes(30)); // 30-minute expiry
+        session.setExpiresAt(LocalDateTime.now().plusMinutes(30));
         session.setUsed(false);
         
         // Generate secure blinding factor using HSM randomness
@@ -84,7 +80,7 @@ public class BlindSignatureService {
     }
     
     /**
-     * ✅ Sign blinded message with HSM audit trail
+     * Sign blinded message with HSM audit trail
      */
     public BigInteger signBlindedMessage(BigInteger blindedMessage, String sessionId) {
         // Validate session
@@ -138,6 +134,13 @@ public class BlindSignatureService {
         }
     }
     
+    /**
+     * Save session (for use by other services)
+     */
+    public BlindSignSession saveSession(BlindSignSession session) {
+        return sessionRepository.save(session);
+    }
+    
     public BigInteger getPublicModulus() {
         return blindSignatureUtil.getModulus();
     }
@@ -145,6 +148,13 @@ public class BlindSignatureService {
     public BigInteger getPublicExponent() {
         return blindSignatureUtil.getPublicExponent();
     }
+    // Add this method to BlindSignatureService class
+public Map<String, Object> getPublicKey() {
+    Map<String, Object> publicKey = new HashMap<>();
+    publicKey.put("modulus", blindSignatureUtil.getModulus().toString());
+    publicKey.put("exponent", blindSignatureUtil.getPublicExponent().toString());
+    return publicKey;
+}
     
     public BlindSignatureUtil getBlindSignatureUtil() {
         return blindSignatureUtil;

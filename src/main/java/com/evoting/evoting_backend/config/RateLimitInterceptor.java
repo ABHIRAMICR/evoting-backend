@@ -11,71 +11,71 @@ import org.springframework.web.servlet.HandlerInterceptor;
 
 @Component
 public class RateLimitInterceptor implements HandlerInterceptor {
-    
+
     @Autowired
     private RateLimitService rateLimitService;
-    
+
     @Override
-    public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) throws Exception {
+    public boolean preHandle(HttpServletRequest request,
+                             HttpServletResponse response,
+                             Object handler) throws Exception {
+
         String endpoint = request.getRequestURI();
         String clientIp = getClientIpAddress(request);
-        String method = request.getMethod();
-        
-        // Skip rate limiting for actuator endpoints
-        if (endpoint.startsWith("/actuator")) {
+
+        // ✅ ALWAYS ALLOW CRYPTOGRAPHIC FLOWS
+        if (endpoint.startsWith("/api/registration")
+                || endpoint.startsWith("/api/threshold")
+                || endpoint.startsWith("/api/zkp")
+                || endpoint.startsWith("/actuator")) {
             return true;
         }
-        
-        // Apply IP-based rate limiting
+
+        // IP-based rate limiting
         if (!rateLimitService.isIpAllowed(clientIp, endpoint)) {
-            response.setStatus(429); // Too Many Requests
-            response.setContentType("application/json");
-            response.getWriter().write("{\"error\": \"Rate limit exceeded\", \"code\": \"RATE_LIMIT_EXCEEDED\", \"message\": \"Too many requests from your IP address\"}");
+            sendRateLimitError(response, "IP rate limit exceeded");
             return false;
         }
-        
-        // Apply user-based rate limiting for authenticated requests
+
+        // User-based rate limiting
         if (isAuthenticated()) {
             String username = getCurrentUsername();
             if (!rateLimitService.isUserAllowed(username, endpoint)) {
-                response.setStatus(429);
-                response.setContentType("application/json");
-                response.getWriter().write("{\"error\": \"Rate limit exceeded\", \"code\": \"RATE_LIMIT_EXCEEDED\", \"message\": \"Too many requests from your account\"}");
+                sendRateLimitError(response, "User rate limit exceeded");
                 return false;
             }
         }
-        
-        // Add rate limit headers for information
-        response.setHeader("X-RateLimit-Limit", "100");
-        response.setHeader("X-RateLimit-Remaining", "99");
-        
+
         return true;
     }
-    
+
+    private void sendRateLimitError(HttpServletResponse response, String message) throws Exception {
+        response.setStatus(429);
+        response.setContentType("application/json");
+        response.getWriter().write(
+                "{\"success\":false,\"message\":\"" + message + "\"}"
+        );
+    }
+
     private String getClientIpAddress(HttpServletRequest request) {
-        String xForwardedFor = request.getHeader("X-Forwarded-For");
-        if (xForwardedFor != null && !xForwardedFor.isEmpty()) {
-            return xForwardedFor.split(",")[0].trim();
+        String xf = request.getHeader("X-Forwarded-For");
+        if (xf != null && !xf.isEmpty()) {
+            return xf.split(",")[0];
         }
-        
-        String xRealIp = request.getHeader("X-Real-IP");
-        if (xRealIp != null && !xRealIp.isEmpty()) {
-            return xRealIp;
-        }
-        
         return request.getRemoteAddr();
     }
-    
+
     private boolean isAuthenticated() {
         return SecurityContextHolder.getContext().getAuthentication() != null &&
-               SecurityContextHolder.getContext().getAuthentication().isAuthenticated() &&
-               !"anonymousUser".equals(SecurityContextHolder.getContext().getAuthentication().getPrincipal());
+                SecurityContextHolder.getContext().getAuthentication().isAuthenticated() &&
+                !"anonymousUser".equals(
+                        SecurityContextHolder.getContext().getAuthentication().getPrincipal());
     }
-    
+
     private String getCurrentUsername() {
         Object principal = SecurityContextHolder.getContext().getAuthentication().getPrincipal();
-        if (principal instanceof UserDetails) {
-            return ((UserDetails) principal).getUsername();
+        if (principal instanceof UserDetails userDetails) {
+            return userDetails.getUsername();
         }
         return principal.toString();
     }

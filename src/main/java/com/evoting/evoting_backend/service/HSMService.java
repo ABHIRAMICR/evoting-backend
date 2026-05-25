@@ -132,6 +132,16 @@ public class HSMService {
         }
     }
     
+    // ✅ ADD THIS METHOD to fix compilation error
+    public void deleteSensitiveData(String key) {
+        dataStore.remove("data_" + key);
+    }
+    
+    // ✅ ADD THIS ALIAS METHOD (optional)
+    public void clearSensitiveData(String key) {
+        deleteSensitiveData(key);
+    }
+    
     private String simpleEncrypt(String data) {
         return Base64.getEncoder().encodeToString(data.getBytes());
     }
